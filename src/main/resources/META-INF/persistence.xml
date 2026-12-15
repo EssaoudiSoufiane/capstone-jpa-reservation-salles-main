@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="http://xmlns.jcp.org/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="http://xmlns.jcp.org/xml/ns/persistence
+                                 http://xmlns.jcp.org/xml/ns/persistence/persistence_2_1.xsd"
+             version="2.1">
+
+    <!--
+      Unite de persistance du capstone.
+
+      transaction-type="RESOURCE_LOCAL" : l'application est un programme Java SE pur
+      (aucun conteneur EJB/CDI), c'est donc elle qui ouvre et ferme les transactions
+      avec EntityTransaction. En environnement JEE complet, on utiliserait JTA et
+      @PersistenceContext a la place.
+    -->
+    <persistence-unit name="ReservationPU" transaction-type="RESOURCE_LOCAL">
+
+        <description>Reservation de salles : JPA 2.2 / Hibernate 5.6 avec cache de second niveau</description>
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+        <!-- Entites declarees explicitement : le chargement par scanning de classes
+             depend du classloader et n'est pas garanti hors conteneur. -->
+        <class>com.example.model.Utilisateur</class>
+        <class>com.example.model.Salle</class>
+        <class>com.example.model.Equipement</class>
+        <class>com.example.model.Reservation</class>
+
+        <shared-cache-mode>ENABLE_SELECTIVE</shared-cache-mode>
+
+        <properties>
+            <!-- ===================== Connexion JDBC ===================== -->
+            <property name="javax.persistence.jdbc.driver" value="org.h2.Driver"/>
+            <property name="javax.persistence.jdbc.url"
+                      value="jdbc:h2:mem:reservation;DB_CLOSE_DELAY=-1"/>
+            <property name="javax.persistence.jdbc.user" value="sa"/>
+            <property name="javax.persistence.jdbc.password" value=""/>
+            <property name="hibernate.dialect" value="org.hibernate.dialect.H2Dialect"/>
+
+            <!--
+              Le schema n'est PAS cree par Hibernate : il l'est par les scripts de
+              migration joues en JDBC par MigrationExecutor, avant la construction de
+              l'EntityManagerFactory (voir JpaUtil et SchemaMigrations).
+
+              hbm2ddl.auto=validate fait donc office de filet de securite : si une
+              migration a ete oubliee, ou si le SQL produit par migration et le mapping
+              JPA ont diverge, le demarrage echoue immediatement avec un message precis
+              au lieu de provoquer une erreur SQL obscure a la premiere requete.
+
+              L'ordre est donc : MigrationExecutor -> Persistence.createEntityManagerFactory.
+            -->
+            <property name="hibernate.hbm2ddl.auto" value="validate"/>
+
+            <!-- ===================== Journalisation SQL ===================== -->
+            <property name="hibernate.show_sql" value="true"/>
+            <property name="hibernate.format_sql" value="true"/>
+            <property name="hibernate.use_sql_comments" value="true"/>
+
+            <!-- ===================== Statistiques ===================== -->
+            <!-- Obligatoire pour que PerformanceReport puisse lire les compteurs. -->
+            <property name="hibernate.generate_statistics" value="true"/>
+
+            <!-- ===================== Cache de second niveau ===================== -->
+            <property name="hibernate.cache.use_second_level_cache" value="true"/>
+            <property name="hibernate.cache.region.factory_class"
+                      value="org.hibernate.cache.jcache.JCacheRegionFactory"/>
+            <property name="hibernate.javax.cache.provider"
+                      value="org.ehcache.jsr107.EhcacheCachingProvider"/>
+            <property name="hibernate.cache.use_query_cache" value="true"/>
+            <!--
+              URI RELATIVE, surtout pas "classpath:ehcache.xml" : JCacheRegionFactory
+              construit un java.net.URI a partir de cette valeur et refuse tout schema
+              autre que file:/http:/https:. Hibernate resout ensuite cette URI relative
+              contre le classpath (systemId = file:/.../target/classes/ehcache.xml).
+
+              Ce parametre est INDISPENSABLE : le provider JCache d'EhCache n'effectue
+              aucune decouverte automatique de ehcache.xml sur le classpath. Sans lui,
+              toutes les regions tombent sur la configuration par defaut et Hibernate
+              journalise "HHH90001006: Missing cache[...] was created on-the-fly".
+            -->
+            <property name="hibernate.javax.cache.uri" value="ehcache.xml"/>
+
+            <!-- ===================== Export du DDL de reference ===================== -->
+            <!-- Hibernate ecrit ici le schema qu'il attend, ce qui permet de comparer
+                 le resultat des migrations avec le mapping reellement declare. -->
+            <property name="javax.persistence.schema-generation.scripts.action" value="create"/>
+            <property name="javax.persistence.schema-generation.scripts.create-target"
+                      value="target/generated-schema.sql"/>
+        </properties>
+    </persistence-unit>
+</persistence>

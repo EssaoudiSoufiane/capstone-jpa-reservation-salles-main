@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Configuration du cache de second niveau (EhCache 3.10.8, provider JCache).
+
+  DEUX PIEGES, tous deux corriges ici :
+
+  1. Ce fichier n'est PAS decouvert automatiquement. Le provider JCache d'EhCache
+     cherche la propriete "ehcache.jsr107.config.default" dans les proprietes du
+     CacheManager ; a defaut il retombe sur "urn:X-ehcache:jsr107-default-config" et
+     ignore tout ce qui suit. Il faut donc declarer explicitement, dans
+     persistence.xml :  <property name="hibernate.javax.cache.uri" value="ehcache.xml"/>
+     (URI relative : JCacheRegionFactory refuse le schema "classpath:").
+
+  2. L'ordre des elements enfants de <cache> est impose par le XSD
+     ehcache-core.xsd (base-cache-type). <expiry> vient AVANT <resources>, et
+     <resources> est obligatoire (minOccurs=1) : <heap> doit etre imbrique dedans.
+     Le formulaire <heap> puis <expiry> du sujet est rejete au demarrage.
+
+  Ordre valide : key-type, value-type, expiry, eviction-advisor, loader-writer,
+                 resilience, listeners, resources, heap-store-settings,
+                 disk-store-settings, service-configuration.
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xmlns="http://www.ehcache.org/v3"
+        xsi:schemaLocation="http://www.ehcache.org/v3 http://www.ehcache.org/schema/ehcache-core-3.10.xsd">
+
+    <!-- Repertoire des artefacts sur disque (non utilise ici, mais obligatoire
+         des qu'une ressource disk-store-settings est declaree). -->
+    <persistence directory="target/ehcache"/>
+
+    <!--
+      Region d'entite : le nom doit etre le nom qualifie de la classe, car c'est la
+      cle sous laquelle Hibernate enregistre la region.
+      READ_WRITE cote Hibernate + TTL court cote EhCache : les donnees de reference
+      (salles, utilisateurs, equipements) changent rarement.
+    -->
+    <cache alias="com.example.model.Utilisateur">
+        <expiry>
+            <ttl unit="minutes">10</ttl>
+        </expiry>
+        <resources>
+            <heap unit="entries">1000</heap>
+        </resources>
+    </cache>
+
+    <cache alias="com.example.model.Salle">
+        <expiry>
+            <ttl unit="minutes">10</ttl>
+        </expiry>
+        <resources>
+            <heap unit="entries">1000</heap>
+        </resources>
+    </cache>
+
+    <cache alias="com.example.model.Equipement">
+        <expiry>
+            <ttl unit="minutes">10</ttl>
+        </expiry>
+        <resources>
+            <heap unit="entries">1000</heap>
+        </resources>
+    </cache>
+
+    <!--
+      Region des resultats de requetes : alimentee uniquement lorsque la requete
+      porte l'indice "org.hibernate.cacheable". hibernate.cache.use_query_cache=true
+      seul ne met rien en cache.
+    -->
+    <cache alias="default-query-results-region">
+        <expiry>
+            <ttl unit="minutes">5</ttl>
+        </expiry>
+        <resources>
+            <heap unit="entries">2000</heap>
+        </resources>
+    </cache>
+
+    <!--
+      Region des horodatages de mise a jour : Hibernate y conserve, par table, la date
+      de derniere ecriture. C'est elle qui invalide le cache de requetes quand une
+      entite change. TTL tres court : la coherence prime sur le gain.
+    -->
+    <cache alias="default-update-timestamps-region">
+        <expiry>
+            <ttl unit="seconds">60</ttl>
+        </expiry>
+        <resources>
+            <heap unit="entries">2000</heap>
+        </resources>
+    </cache>
+
+    <!--
+      Region des collections : une entite @Cacheable ne met PAS ses collections en
+      cache. Il faudrait @Cache sur le champ de collection lui-meme. Ici, aucune
+      collection n'est cachee : les reservations evoluent trop souvent pour que le
+      gain compense le risque de coherence.
+    -->
+</config>
